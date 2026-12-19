@@ -163,7 +163,13 @@ static void showProgress(int operation, int progress) {
 
 static void dfuProgress(AMDFUModeDeviceRef d, int op, int progress, void *ctx) { showProgress(op, progress); }
 static void recoveryProgress(AMRecoveryModeDeviceRef d, int op, int progress, void *ctx) { showProgress(op, progress); }
-static void restoreProgress(AMRestoreModeDeviceRef d, int op, int progress, void *ctx) { showProgress(op, progress); }
+
+#define kRestoringImageOperation 13
+static BOOL systemImageSent;
+static void restoreProgress(AMRestoreModeDeviceRef d, int op, int progress, void *ctx) {
+    if (op == kRestoringImageOperation && progress == 100) systemImageSent = YES;
+    showProgress(op, progress);
+}
 
 static NSString *describe(int code) {
     NSString *text = CFBridgingRelease(AMRLocalizedCopyStringForAMRError(code));
@@ -177,10 +183,8 @@ static NSString *const kDFUInstructions =
     @"for about 15 more. The screen stays black. An Apple or iTunes logo means try again.\n";
 
 static NSString *const kNewerWTFHelp =
-    @"The iPod is running a newer WTF (USB 0x1227), which refuses 1.1.4's iBSS. Nothing was sent.\n"
-    @"Leave this running and re-enter DFU mode to clear it. If this message comes back, macOS is\n"
-    @"uploading that WTF again; pause its agents and retry:\n\n"
-    @"    killall -STOP AMPDevicesAgent AMPDeviceDiscoveryAgent MobileDeviceUpdater\n\n";
+    @"The iPod is running a newer WTF (USB 0x1227), which refuses 1.x's iBSS. Nothing was sent.\n"
+    @"macOS uploaded it before its agents were paused. Leave this running and re-enter DFU mode.\n\n";
 
 @interface RestoreSession : NSObject
 @property Firmware *firmware;
@@ -196,6 +200,9 @@ static NSString *const kNewerWTFHelp =
 @implementation RestoreSession
 
 - (BOOL)confirm {
+    if (self.restoreOSID || self.resuming)
+        printf("It was left partway through a restore. If that was for a version other than %s,\n"
+               "stop here and start again from DFU mode.\n", self.firmware.version.UTF8String);
     if (self.skipConfirmation) return YES;
     printf("\nThis installs iPhone OS %s and ERASES EVERYTHING on the connected device.\n"
            "Type ERASE to continue: ", self.firmware.version.UTF8String);
@@ -205,7 +212,7 @@ static NSString *const kNewerWTFHelp =
 }
 
 /// Finds the device to restore. It has to be in DFU with USB ID 0x1222: the bootrom,
-/// or a WTF as old as 1.1.4's. A newer WTF accepts the iBSS upload, then drops it.
+/// or a 1.x WTF. A newer WTF accepts the iBSS upload, then drops it.
 /// 1.x recovery mode is accepted too, so a run that stopped there can be resumed.
 - (id)waitForStart:(NSError **)error {
     [NSThread sleepForTimeInterval:2]; // let already-connected devices arrive
@@ -253,7 +260,7 @@ static NSString *const kNewerWTFHelp =
     BOOL bootrom = AMDFUModeDeviceGetProductID(device) == kBootromDFUProductID && (type & 0xffff) == 0;
 
     if (!bootrom) {
-        // The bootrom does not report a board, but WTF does: 1.1.4's through the USB
+        // The bootrom does not report a board, but WTF does: 1.x's through the USB
         // release number (PID 0x1222), later ones through the serial string (0x1227).
         uint32_t chip = AMDFUModeDeviceGetChipID(device), board = AMDFUModeDeviceGetBoardID(device);
         if (chip != kChipID || board != kBoardID) {
@@ -317,7 +324,13 @@ static NSString *const kNewerWTFHelp =
     printf("\n==> Restore OS: erasing and installing. Do not disconnect the iPod.");
     CFErrorRef cfError = NULL;
     if (AMRestorePerformRestoreModeRestoreWithError(device, (__bridge CFDictionaryRef)[self.firmware restoreOptions],
-                                                    restoreProgress, NULL, &cfError)) return YES;
+                                                    restoreProgress, NULL, &cfError)) {
+        // The framework can give up early and still report success.
+        if (systemImageSent) return YES;
+        *error = R114Error(1, @"The framework reported success without installing the system, so the iPod "
+                              @"has not been restored. Please check the log.");
+        return NO;
+    }
     NSError *underlying = CFBridgingRelease(cfError);
 
     // restored keeps its own log, which usually names the step that failed.

@@ -16,10 +16,29 @@ NSError *R114Error(NSInteger code, NSString *format, ...) {
 @interface Firmware ()
 @property (readwrite) NSString *bundlePath, *version, *build, *productType, *wtf, *ibss,
     *kernelCache, *ramdisk, *systemImage, *norDirectory, *deviceTree;
-@property (readwrite) BOOL isTargetBuild;
+@property (readwrite) BOOL isSupported;
 @end
 
+// Every 1.1.x release for the 1st-generation iPod touch. The SHA-1 alone identifies one;
+// Restore.plist cannot, since 1.1.2's gives its product type as "N45AP".
+static const struct { const char *version, *build, *sha1; } kReleases[] = {
+    {"1.1",   "3A101a", "9b0d83c7f8b4328174a3f31e0e93f60e591ae143"},
+    {"1.1.1", "3A110a", "84bbc6ea8bf29745195bc9926c1874f7c2a36f32"},
+    {"1.1.2", "3B48b",  "108d8ffe9ea75e61cd5e57170ad388b7fa00d923"},
+    {"1.1.3", "4A93",   "8dca23eec69d5ae58fbf3d4a23276e46cbb2e3c6"},
+    {"1.1.4", "4A102",  "c148d1eb1c979bb6434175411d4a372103a4fdd2"},
+    {"1.1.5", "4B1",    "1b818911316e4248ee01d3ec67f9d39afc3db240"},
+};
+
 @implementation Firmware
+
++ (NSString *)supportedReleases {
+    NSMutableString *list = [NSMutableString string];
+    for (size_t i = 0; i < sizeof kReleases / sizeof *kReleases; i++)
+        [list appendFormat:@"  %-6s iPod1,1_%s_%s_Restore.ipsw\n", kReleases[i].version,
+                           kReleases[i].version, kReleases[i].build];
+    return list;
+}
 
 + (NSString *)sha1OfFile:(NSString *)path error:(NSError **)error {
     NSFileHandle *file = [NSFileHandle fileHandleForReadingFromURL:[NSURL fileURLWithPath:path]
@@ -47,15 +66,22 @@ NSError *R114Error(NSInteger code, NSString *format, ...) {
     return hex;
 }
 
-static BOOL extract(NSString *ipsw, NSString *dir, NSError **error) {
+/// Returns the tool's exit status, or -1 if it could not be started.
+static int runTool(NSString *path, NSArray *arguments) {
     NSTask *task = [NSTask new];
-    task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/ditto"];
-    task.arguments = @[@"-x", @"-k", ipsw, dir];
-    if (![task launchAndReturnError:error]) return NO;
+    task.executableURL = [NSURL fileURLWithPath:path];
+    task.arguments = arguments;
+    if (![task launchAndReturnError:nil]) return -1;
     [task waitUntilExit];
-    if (task.terminationStatus == 0) return YES;
-    if (error) *error = R114Error(1, @"Could not extract %@ (ditto exited with %d)", ipsw,
-                                  task.terminationStatus);
+    return task.terminationStatus;
+}
+
+static BOOL extract(NSString *ipsw, NSString *dir, NSError **error) {
+    int status = runTool(@"/usr/bin/ditto", @[@"-x", @"-k", ipsw, dir]);
+    // 1.1 to 1.1.2 contain a read-only folder, which could not be deleted afterwards.
+    if ([NSFileManager.defaultManager fileExistsAtPath:dir]) runTool(@"/bin/chmod", @[@"-R", @"u+rwX", dir]);
+    if (status == 0) return YES;
+    if (error) *error = R114Error(1, @"Could not extract %@ (ditto exited with %d)", ipsw, status);
     return NO;
 }
 
@@ -74,8 +100,8 @@ static BOOL hasMagic(NSString *path, NSArray<NSString *> *magics) {
     Firmware *fw = [self new];
     fw.bundlePath = workDir;
     if (![fw resolveWithWTF:wtfOverride error:error]) return nil;
-    fw.isTargetBuild = [sha1 isEqual:kFirmwareSHA1] && [fw.build isEqual:kFirmwareBuild] &&
-                       [fw.productType isEqual:@"iPod1,1"];
+    for (size_t i = 0; i < sizeof kReleases / sizeof *kReleases; i++)
+        if ([sha1 isEqual:@(kReleases[i].sha1)]) fw.isSupported = YES;
     return fw;
 }
 

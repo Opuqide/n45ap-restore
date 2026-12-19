@@ -13,8 +13,13 @@ uint32_t FindRestoreOS(uint32_t location, uint32_t *foundLocation);
 /// Prints every Apple device the restore framework can currently see.
 int ListDevices(void);
 
-/// Works around an SDK bug that blocks all uploads in 1.x recovery mode. In memory only.
+/// Works around two SDK bugs that stop 1.x restores (see sdkfix.m). In memory only.
 BOOL ApplyFrameworkFix(NSError **error);
+
+/// Suspends macOS's device agents, which otherwise interfere with DFU mode. They are
+/// resumed by ResumeDeviceAgents(), or on their own if this process ends first.
+BOOL PauseDeviceAgents(NSError **error);
+void ResumeDeviceAgents(void);
 
 /// Waits for an S5L8900X device in DFU mode and restores `firmware` to it.
 /// Must not be called on the main thread; the main run loop must be running.

@@ -48,8 +48,8 @@ echo "not a zip" > "$T/garbage.ipsw"
 
 expect "resolves legacy kernelcache key"      'Kernel +kernelcache.restore'    check --ipsw "$T/good.ipsw"
 expect "resolves device tree from manifest"   'DeviceTree +.*DeviceTree.n45ap' check --ipsw "$T/good.ipsw"
-expect "check rejects a wrong SHA-1"          'not Apple.s iPod1,1_1.1.4'      check --ipsw "$T/good.ipsw"
-expect "restore refuses a wrong SHA-1"        'not Apple.s iPod1,1_1.1.4'      restore --yes --ipsw "$T/good.ipsw"
+expect "check rejects a wrong SHA-1"          'not one of Apple.s supported'    check --ipsw "$T/good.ipsw"
+expect "restore refuses a wrong SHA-1"        'not one of Apple.s supported'    restore --yes --ipsw "$T/good.ipsw"
 expect "reports a missing WTF"                'missing: WTF.s5l8900xall'       check --ipsw "$T/nowtf.ipsw"
 expect "accepts an external WTF"              'DFU pass 1 +/.*WTF'             check --ipsw "$T/nowtf.ipsw" --wtf "$T/good.d/Firmware/dfu/WTF.s5l8900xall.RELEASE.dfu"
 expect "reports a missing NOR image"          'missing: LLB.img2'              check --ipsw "$T/norfile.ipsw"
@@ -58,6 +58,48 @@ expect "rejects a file that is not a zip"     'Could not extract'              c
 expect "rejects a missing file"               'No such file'                   check --ipsw "$T/none.ipsw"
 expect "rejects unknown options"              'usage:'                         restore --ipsw "$T/good.ipsw" --force
 expect "requires --ipsw"                      'usage:'                         restore
+
+# Nothing may be left in the temporary folder, even from archives with read-only folders.
+make_ipsw readonly; chmod 555 "$T/readonly.d/Firmware"; zip_ipsw readonly; chmod 755 "$T/readonly.d/Firmware"
+mkdir "$T/tmp"
+TMPDIR="$T/tmp" ./restore114 check --ipsw "$T/readonly.ipsw" >/dev/null 2>&1
+if [ -z "$(ls -A "$T/tmp")" ]; then echo "ok   cleans up read-only folders"; pass=$((pass+1))
+else echo "FAIL cleans up read-only folders"; chmod -R u+w "$T/tmp"; bad=$((bad+1)); fi
+
+# Any real IPSWs present have to pass in full.
+for ipsw in firmware/iPod1,1_*_Restore.ipsw; do
+    [ -e "$ipsw" ] || continue
+    version=$(basename "$ipsw" | cut -d_ -f2)
+    if ./restore114 check --ipsw "$ipsw" 2>&1 | grep -q "^OK: genuine $version firmware"; then
+        echo "ok   accepts Apple's $version"; pass=$((pass+1))
+    else echo "FAIL accepts Apple's $version"; bad=$((bad+1)); fi
+done
+
+# Pausing the macOS agents, tried on stand-in processes.
+echo 'int main(void) { extern unsigned sleep(unsigned); sleep(120); return 0; }' > "$T/s.c"
+for n in 1 2; do cc "$T/s.c" -o "$T/r114standin$n"; done
+"$T/r114standin1" & one=$!
+two=
+trap 'kill -CONT $one $two 2>/dev/null; kill $one $two 2>/dev/null; rm -rf "$T"' EXIT
+state() { ps -o stat= -p "$1" | cut -c1; }
+is() { # NAME EXPECTED-STATE PID, allowing 3 seconds
+    for _ in $(seq 30); do [ "$(state "$3")" = "$2" ] && break; sleep 0.1; done
+    if [ "$(state "$3")" = "$2" ]; then echo "ok   $1"; pass=$((pass+1))
+    else echo "FAIL $1 (state $(state "$3"))"; bad=$((bad+1)); fi
+}
+start() { rm -f "$T/in"; mkfifo "$T/in"; ./agents_test < "$T/in" >/dev/null 2>&1 & driver=$!; exec 3> "$T/in"; }
+
+start;                          is "pauses a running agent"            T $one
+"$T/r114standin2" & two=$!;     is "pauses an agent that starts later" T $two
+echo >&3; wait $driver;         is "resumes when finished"             S $one
+                                is "resumes the later one too"         S $two
+for how in INT TERM HUP KILL; do
+    start; is "pauses again before SIG$how" T $one
+    kill -$how $driver; wait $driver 2>/dev/null; is "resumes after SIG$how" S $one
+done
+start; is "pauses again before a crash" T $one
+echo crash >&3; wait $driver 2>/dev/null; is "resumes after a crash" S $one
+exec 3>&-
 
 echo "$pass passed, $bad failed"
 [ $bad -eq 0 ]
