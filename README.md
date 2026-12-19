@@ -1,10 +1,9 @@
+> [!CAUTION]
+> Using the MobileDevice framework is **EXTREMELY DANGEROUS** and can result in your device either being **BRICKED** or **PARTIALLY FUNCTIONAL**. While using this program, please remember that **YOU ARE RESPONSIBLE FOR YOUR OWN USAGE**.
+
 # restore114
 
-Restores iPhone OS 1.1.4 (4A102) to a 1st-generation iPod touch (S5L8900X, n45ap)
-using the MobileDevice SDK.
-
-**Status:** works. On 2026-12-19 it restored 1.1.4 to a real 1st-generation iPod touch from an
-Apple silicon Mac running macOS 15.7.7, and the iPod booted and was then activated from a Mountain Lion VM.
+`restore114` allows you to restore an iPod touch to iPhone OS 1.1.4 (4A102). It utilizes the `MobileDevice` private framework to perform the restore, because iPhone OS 1.X does not use SHSH blobs.
 
 ## Use
 
@@ -18,10 +17,12 @@ Only Apple's original IPSW is accepted (SHA-1 `c148d1eb1c979bb6434175411d4a37210
 
 DFU mode: hold Top and Home for 10 seconds, release Top, keep holding Home for about 15 more.
 
-## Activating afterwards
+## Post-Restore Activation
+After the iPod has been restored, you will need an old version of iTunes to activate the device.
 
-The restored iPod stops at the activation screen. macOS 15.7.7 saw it but had not paired
-with it after a couple of minutes. Passing it through to an OS X Mountain Lion VM worked.
+### Activation Results from Rep. Owner
+Machine: OS X Mountain Lion VM
+Activated: YES
 
 ## How it works
 
@@ -36,17 +37,10 @@ with it after a couple of minutes. Passing it through to an OS X Mountain Lion V
 - **The board is checked** (chip 0x8900, board 2) in recovery mode, before anything is
   erased. The bootrom cannot report it: an iPhone or iPhone 3G in DFU looks the same.
 
-## Why it uses the SDK's framework
+## Why use MobileDevice?
+MobileDevice provides more flexibility and is official, rather than use libimobiledevice.
 
-The tool loads MobileDevice from the SDK inside Xcode, not the one macOS installs. The
-current release (1860.49.2) cannot restore 1.x: its `_AMRUSBInterfaceGetPipes`, used only for
-the old 0x1280 recovery mode, returns 0xE00002BC (-536870212) even when it succeeds.
-
-The SDK's copy has a smaller bug: in the same mode it caps uploads at 0 bytes. `sdkfix.m`
-corrects that in memory at launch, after checking it is the expected build (905.50.22).
-
-The SDK's binary has no arm64 slice, so the tool is x86_64 and needs Rosetta on Apple
-silicon. `shim/openssl` replaces two OpenSSL headers the SDK includes but does not ship.
+**Please note, you will need to supply your own MobileDevice SDK. Showing links to obtaining them through unauthorized methods will not be accepted.**
 
 ## Resuming
 
