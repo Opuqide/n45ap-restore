@@ -1,7 +1,9 @@
+> [!CAUTION]
+> This program uses the **MobileDevice** framework, and using it improperly is **EXTREMELY DANGEROUS**, and can result in your device either being **BRICKED** or **PARTIALLY FUNCTIONAL**. You will also need to supply your own MobileDevice SDK, because attempting to obtain them through unauthorized means is **ILLEGAL** and can result in legal and civil liability toward you. **YOU ARE RESPONSIBLE FOR YOUR OWN DAMAGES**.
+
 # restore114
 
-Restores iPhone OS 1.1 to 1.1.5 to a 1st-generation iPod touch (S5L8900X, n45ap)
-using the MobileDevice SDK.
+Restores iPhone OS 1.1 to 1.1.5 to a 1st-generation iPod touch (S5L8900X, n45ap) using the MobileDevice SDK. Generated using Claude Opus 5.5.
 
 | Version | Build | Restore protocol |
 |---|---|---|
@@ -25,16 +27,25 @@ had already been running on the iPod during an earlier attempt.
     ./restore114 check   --ipsw iPod1,1_1.1.4_4A102_Restore.ipsw
     ./restore114 restore --ipsw iPod1,1_1.1.4_4A102_Restore.ipsw
 
-`check` never touches a device. `restore` erases the iPod, after you type `ERASE`.
-Only Apple's original IPSWs are accepted, by SHA-1 (listed in `firmware.m`).
+Verification of your IPSWs are checked against the list of checksums supplied in [firmware.m](https://github.com/Opuqide/n45ap-restore/blob/main/firmware.m):
+| Version | Build | Checksum |
+|---|---|---|
+| 1.1   | 3A101a | `9b0d83c7f8b4328174a3f31e0e93f60e591ae143` |
+| 1.1.1 | 3A110a | `84bbc6ea8bf29745195bc9926c1874f7c2a36f32` |
+| 1.1.2 | 3B48b  | `108d8ffe9ea75e61cd5e57170ad388b7fa00d923` |
+| 1.1.3 | 4A93   | `8dca23eec69d5ae58fbf3d4a23276e46cbb2e3c6` |
+| 1.1.4 | 4A102  | `c148d1eb1c979bb6434175411d4a372103a4fdd2` |
+| 1.1.5 | 4B1    | `1b818911316e4248ee01d3ec67f9d39afc3db240` |
 
-DFU mode: hold Top and Home for 10 seconds, release Top, keep holding Home for about 15 more.
+## Post-Restore Activation
+After the iPod touch is restored, the device will reboot, and reach the "Connect to iTunes" screen. If your iPod shows a battery icon on the top right corner of the screen, you've reached the activation screen. Otherwise, you may need to try and restore your device again.
+<p align="left">
+  <img src="readme_media/ipod.png" alt="iPod touch on iTunes Activation" width="320">
+</p>
 
-## Activating afterwards
+The restored iPod stops at the activation screen. However, modern macOS builds will not show the device, because of iPhone OS 1.X using outdated communication standards. If your iPod is not showing, check to make sure your device is properly connected and the connectors are snug. Otherwise, the software you're using is not compatible with talking to iPhone OS 1.X.
 
-The restored iPod stops at the activation screen. macOS 15.7.7 saw it but had not paired
-with it after a couple of minutes. Passing it through to an OS X Mountain Lion VM worked
-(tried with 1.1.4).
+It is best recommended to use an older Mac or Windows PC to attempt activation.
 
 ## How it works
 
